@@ -17,15 +17,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: main
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Download builder without git checkout
+        run: |
+          mkdir -p tools
+          curl -fL --retry 5 --retry-delay 3 \
+            https://raw.githubusercontent.com/jalla1233-blip/NaviX-Data/main/tools/build_germany_search.py \
+            -o tools/build_germany_search.py
 
       - name: Install Osmium Python bindings
         run: |
@@ -48,11 +50,38 @@ jobs:
           fail_on_unmatched_files: true
           overwrite_files: true
 
-      - name: Publish generated manifest
+      - name: Publish generated manifest through GitHub API
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp manifest.generated.json manifest.json
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add manifest.json
-          git commit -m "Update Germany search data manifest" || echo "Manifest unchanged"
-          git push
+          python - <<'PY'
+          import base64, json, os, urllib.request
+          repo = "jalla1233-blip/NaviX-Data"
+          path = "manifest.json"
+          api = f"https://api.github.com/repos/{repo}/contents/{path}"
+          headers = {
+              "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "NaviX-data-builder"
+          }
+          with open("manifest.generated.json", "rb") as f:
+              content = base64.b64encode(f.read()).decode("ascii")
+          req = urllib.request.Request(api, headers=headers)
+          with urllib.request.urlopen(req) as response:
+              current = json.load(response)
+          payload = {
+              "message": "Update Germany search data manifest",
+              "content": content,
+              "sha": current["sha"]
+          }
+          request = urllib.request.Request(
+              api,
+              data=json.dumps(payload).encode(),
+              headers={**headers, "Content-Type": "application/json"},
+              method="PUT"
+          )
+          with urllib.request.urlopen(request) as response:
+              result = json.load(response)
+          print("Manifest published:", result["commit"]["html_url"])
+          PY
