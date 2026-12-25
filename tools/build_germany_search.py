@@ -33,7 +33,7 @@ CREATE INDEX idx_search_items_coordinates ON search_items(lat, lon);
 def normalize(value):
     value = unicodedata.normalize("NFKC", value).casefold()
     value = "".join(c if c.isalnum() else " " for c in value)
-    return re.sub(r"\\s+", " ", value).strip()
+    return re.sub(r"\s+", " ", value).strip()
 
 def first_value(tags, *keys):
     for key in keys:
@@ -196,7 +196,7 @@ def main():
 
     with open("manifest.generated.json", "w", encoding="utf-8") as f:
         json.dump(metadata, f, ensure_ascii=False, indent=2)
-        f.write("\\n")
+        f.write("\n")
 
     print(
         f"Built {count} search records; SHA256={h.hexdigest()}; "
