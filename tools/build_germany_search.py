@@ -114,7 +114,7 @@ def main():
         "countries": {"DE": {
             "name": "Deutschland",
             "version": 1,
-            "file": "Germany.sqlite",
+            "file": "countries/Germany.sqlite",
             "sha256": h.hexdigest(),
             "downloadUrl": "https://github.com/jalla1233-blip/NaviX-Data/releases/download/germany-search-data/Germany.sqlite",
             "license": "ODbL-1.0",
