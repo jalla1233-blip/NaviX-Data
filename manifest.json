@@ -1,13 +1,15 @@
-
 {
   "dataVersion": 1,
-  "lastUpdated": "2026-12-24",
+  "lastUpdated": "2026-12-25",
   "countries": {
     "DE": {
       "name": "Deutschland",
       "version": 1,
       "file": "countries/Germany.sqlite",
-      "sha256": "PENDING"
+      "sha256": "e699cfd93c1f515d1fc151f314d27ffe4dde456cd3d227a784390685b6288d50",
+      "downloadUrl": "https://github.com/jalla1233-blip/NaviX-Data/releases/download/germany-search-data/Germany.sqlite",
+      "license": "ODbL-1.0",
+      "attribution": "© OpenStreetMap contributors"
     }
   }
-}
+}\n
