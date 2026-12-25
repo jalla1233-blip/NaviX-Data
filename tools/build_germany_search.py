@@ -73,8 +73,10 @@ class Builder(osmium.SimpleHandler):
         house = first_value(tags, "addr:housenumber")
         postcode = first_value(tags, "addr:postcode")
         city = first_value(tags, "addr:city", "addr:town", "addr:village")
+        district = first_value(tags, "addr:district", "addr:suburb", "addr:quarter")
+        state = first_value(tags, "addr:state")
         full_address = first_value(tags, "addr:full")
-        address_parts = [x for x in (street, house, postcode, city) if x]
+        address_parts = [x for x in (street, house, postcode, city, district) if x]
         address = " ".join(address_parts)
 
         # Address-only OSM objects must also be searchable, even without a name.
@@ -97,7 +99,9 @@ class Builder(osmium.SimpleHandler):
             street,
             house,
             postcode,
-            city
+            city,
+            district,
+            state
         ]
         searchable = normalize(" ".join(x for x in search_parts if x))
         display = name
