@@ -1,6 +1,10 @@
 name: Build Germany search database
 
 on:
+  push:
+    paths:
+      - "tools/build_germany_search.py"
+      - ".github/workflows/build-germany-search.yml"
   workflow_dispatch:
   schedule:
     - cron: "30 4 * * 1"
