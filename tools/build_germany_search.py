@@ -1,11 +1,20 @@
 #!/usr/bin/env python3
-"""Build NaviX Germany search SQLite from a public Geofabrik OSM PBF extract."""
-import os, re, sqlite3, unicodedata, urllib.request, hashlib, json, datetime
+"""Build NaviX Germany search SQLite from Geofabrik OSM data."""
+import os
+import re
+import sqlite3
+import unicodedata
+import urllib.request
+import hashlib
+import json
+import datetime
 import osmium
 
 PBF = os.environ.get("OSM_PBF", "germany-latest.osm.pbf")
 OUT = os.environ.get("OUT_DB", "Germany.sqlite")
-BATCH_SIZE = 5000
+DATA_VERSION = int(os.environ.get("DATA_VERSION", "2"))
+BATCH_SIZE = 10000
+
 CREATE_SQL = """
 CREATE TABLE search_items (
     id INTEGER PRIMARY KEY,
@@ -26,10 +35,18 @@ def normalize(value):
     value = "".join(c if c.isalnum() else " " for c in value)
     return re.sub(r"\\s+", " ", value).strip()
 
+def first_value(tags, *keys):
+    for key in keys:
+        value = tags.get(key)
+        if value and value.strip():
+            return value.strip()
+    return ""
+
 def category(tags):
-    for key in ("amenity", "shop", "tourism", "leisure", "healthcare",
-                "public_transport", "railway", "place", "building", "office",
-                "craft", "historic", "sport", "highway"):
+    # Keep useful feature types so the Android app can rank cities and shops.
+    for key in ("place", "shop", "amenity", "tourism", "leisure",
+                "healthcare", "public_transport", "railway", "office",
+                "craft", "historic", "sport", "highway", "building"):
         value = tags.get(key)
         if value:
             return key + ":" + value
@@ -45,25 +62,62 @@ class Builder(osmium.SimpleHandler):
     def add(self, osm_id, prefix, tags, lat, lon):
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             return
-        name = tags.get("name") or tags.get("name:de") or tags.get("official_name") or tags.get("short_name")
-        if not name or not name.strip():
+
+        # Include ordinary names, German names, and shop brand/operator tags.
+        name = first_value(
+            tags, "name", "name:de", "official_name", "short_name",
+            "brand", "operator"
+        )
+
+        street = first_value(tags, "addr:street", "addr:place")
+        house = first_value(tags, "addr:housenumber")
+        postcode = first_value(tags, "addr:postcode")
+        city = first_value(tags, "addr:city", "addr:town", "addr:village")
+        full_address = first_value(tags, "addr:full")
+        address_parts = [x for x in (street, house, postcode, city) if x]
+        address = " ".join(address_parts)
+
+        # Address-only OSM objects must also be searchable, even without a name.
+        if not name:
+            name = full_address or address
+        if not name:
             return
-        name = name.strip()
-        address = " ".join(x for x in (
-            tags.get("addr:street"), tags.get("addr:housenumber"),
-            tags.get("addr:postcode"), tags.get("addr:city")
-        ) if x)
-        display = name + (", " + address if address else "")
-        # Separate OSM object types while retaining a stable SQLite INTEGER key.
+
+        # normalized_name doubles as a compact search document: aliases, brand,
+        # street, house number, postcode and locality are searchable as well.
+        search_parts = [
+            name,
+            first_value(tags, "name", "name:de", "official_name"),
+            first_value(tags, "brand"),
+            first_value(tags, "brand:en"),
+            first_value(tags, "operator"),
+            first_value(tags, "alt_name"),
+            first_value(tags, "short_name"),
+            full_address,
+            street,
+            house,
+            postcode,
+            city
+        ]
+        searchable = normalize(" ".join(x for x in search_parts if x))
+        display = name
+        if address and address.lower() not in name.lower():
+            display += ", " + address
+
         item_id = int(osm_id) + prefix
-        self.rows.append((item_id, name, normalize(name), display, category(tags), lat, lon))
+        self.rows.append((
+            item_id, name, searchable, display,
+            category(tags), float(lat), float(lon)
+        ))
+
         if len(self.rows) >= BATCH_SIZE:
             self.flush()
 
     def flush(self):
         if self.rows:
             self.conn.executemany(
-                "INSERT OR REPLACE INTO search_items VALUES (?,?,?,?,?,?,?)", self.rows
+                "INSERT OR REPLACE INTO search_items VALUES (?,?,?,?,?,?,?)",
+                self.rows
             )
             self.count += len(self.rows)
             self.rows.clear()
@@ -73,8 +127,12 @@ class Builder(osmium.SimpleHandler):
             self.add(n.id, 0, n.tags, n.location.lat, n.location.lon)
 
     def way(self, w):
-        # Use the mean of valid node coordinates as a robust, inexpensive representative point.
-        coords = [(nd.lat, nd.lon) for nd in w.nodes if nd.location.valid()]
+        # Representative point from all valid way nodes.
+        coords = [
+            (nd.lat, nd.lon)
+            for nd in w.nodes
+            if nd.location.valid()
+        ]
         if not coords:
             return
         lat = sum(p[0] for p in coords) / len(coords)
@@ -86,45 +144,65 @@ def main():
         url = "https://download.geofabrik.de/europe/germany-latest.osm.pbf"
         print("Downloading", url, flush=True)
         urllib.request.urlretrieve(url, PBF)
+
     if os.path.exists(OUT):
         os.remove(OUT)
+
     conn = sqlite3.connect(OUT)
     conn.execute("PRAGMA journal_mode=OFF")
     conn.execute("PRAGMA synchronous=OFF")
     conn.execute("PRAGMA temp_store=MEMORY")
+    conn.execute("PRAGMA cache_size=-200000")
     conn.executescript(CREATE_SQL)
+
     builder = Builder(conn)
+    print("Parsing Germany OSM extract (named objects and address objects)...", flush=True)
     builder.apply_file(PBF, locations=True)
     builder.flush()
     conn.commit()
+
     conn.execute("ANALYZE")
     conn.commit()
+
     integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
     count = conn.execute("SELECT COUNT(*) FROM search_items").fetchone()[0]
     conn.close()
+
     if integrity != "ok" or count == 0:
-        raise RuntimeError(f"Database validation failed: integrity={integrity}, rows={count}")
+        raise RuntimeError(
+            f"Database validation failed: integrity={integrity}, rows={count}"
+        )
+
     h = hashlib.sha256()
     with open(OUT, "rb") as f:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
+
     metadata = {
-        "dataVersion": 1,
+        "dataVersion": DATA_VERSION,
         "lastUpdated": datetime.date.today().isoformat(),
-        "countries": {"DE": {
-            "name": "Deutschland",
-            "version": 1,
-            "file": "countries/Germany.sqlite",
-            "sha256": h.hexdigest(),
-            "downloadUrl": "https://github.com/jalla1233-blip/NaviX-Data/releases/download/germany-search-data/Germany.sqlite",
-            "license": "ODbL-1.0",
-            "attribution": "© OpenStreetMap contributors"
-        }}
+        "countries": {
+            "DE": {
+                "name": "Deutschland",
+                "version": DATA_VERSION,
+                "file": "countries/Germany.sqlite",
+                "sha256": h.hexdigest(),
+                "downloadUrl": "https://github.com/jalla1233-blip/NaviX-Data/releases/download/germany-search-data/Germany.sqlite",
+                "license": "ODbL-1.0",
+                "attribution": "© OpenStreetMap contributors"
+            }
+        }
     }
+
     with open("manifest.generated.json", "w", encoding="utf-8") as f:
         json.dump(metadata, f, ensure_ascii=False, indent=2)
         f.write("\\n")
-    print(f"Built {count} search records; SHA256={h.hexdigest()}; size={os.path.getsize(OUT)} bytes")
+
+    print(
+        f"Built {count} search records; SHA256={h.hexdigest()}; "
+        f"size={os.path.getsize(OUT)} bytes",
+        flush=True
+    )
 
 if __name__ == "__main__":
     main()
