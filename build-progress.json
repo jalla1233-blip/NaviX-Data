@@ -1,11 +1,11 @@
 {
   "runId": "52002116009",
   "runNumber": "11",
-  "updatedAt": "2026-12-26T21:52:41Z",
+  "updatedAt": "2026-12-26T21:53:42Z",
   "state": "DE-ST",
   "stateName": "Sachsen-Anhalt",
   "phase": "building",
-  "objects": 5750000,
-  "records": 69145,
-  "detail": "47s elapsed"
+  "objects": 12750000,
+  "records": 214705,
+  "detail": "108s elapsed"
 }\n
