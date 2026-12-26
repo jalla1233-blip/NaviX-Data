@@ -1,11 +1,11 @@
 {
   "runId": "52002116009",
   "runNumber": "11",
-  "updatedAt": "2026-12-26T20:16:07Z",
+  "updatedAt": "2026-12-26T20:17:08Z",
   "state": "DE-BW",
   "stateName": "Baden-Wuerttemberg",
   "phase": "building",
-  "objects": 28000000,
-  "records": 299865,
-  "detail": "237s elapsed"
+  "objects": 35000000,
+  "records": 415493,
+  "detail": "298s elapsed"
 }\n
