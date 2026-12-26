@@ -1,4 +1,4 @@
-name: Build regional NaviX search packages
+name: Build all 16 Bundesland NaviX search packages
 on:
   push:
     paths:
@@ -9,7 +9,7 @@ on:
       regions:
         description: "ALL or comma-separated state codes, e.g. DE-BY"
         required: true
-        default: "DE-BY"
+        default: "ALL"
       data_version:
         description: "Base data version"
         required: true
@@ -42,7 +42,7 @@ jobs:
           python -m pip install osmium "shapely>=2.0"
       - name: Build selected Bundesland databases
         env:
-          REGIONS: ${{ github.event.inputs.regions || 'DE-BY' }}
+          REGIONS: ${{ github.event.inputs.regions || 'ALL' }}
           DATA_VERSION: ${{ github.event.inputs.data_version || '1' }}
         run: python tools/build_state_packages.py
       - name: Compress and checksum each state package
@@ -77,7 +77,7 @@ jobs:
           tag_name: regional-search-data
           name: NaviX Regional Search Data
           body: |
-            Independently versioned Bundesland SQLite packages.
+            Independently versioned SQLite packages for all 16 German Bundesländer.
             Each asset is gzip-compressed and checksummed in manifest.json.
             © OpenStreetMap contributors, ODbL-1.0.
           files: packages/*.sqlite.gz
