@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build independently downloadable Bundesland search databases from OSM."""
-import os, re, json, sqlite3, hashlib, urllib.request, unicodedata, time
+import os, re, json, sqlite3, hashlib, urllib.request, unicodedata, time, base64
 from pathlib import Path
 import osmium
 from shapely.geometry import Point, shape
@@ -41,6 +41,38 @@ def sha(path):
   for b in iter(lambda:f.read(8*1024*1024),b""): h.update(b)
  return h.hexdigest()
 
+STATUS_LAST=0
+def publish_status(code, phase, objects=0, records=0, detail="", force=False):
+ global STATUS_LAST
+ now=time.time()
+ if not force and now-STATUS_LAST<60: return
+ token=os.environ.get("GH_TOKEN")
+ if not token: return
+ STATUS_LAST=now
+ repo=os.environ.get("GITHUB_REPOSITORY","jalla1233-blip/NaviX-Data")
+ branch=os.environ.get("GITHUB_REF_NAME","regional-updates-prep")
+ doc={"runId":os.environ.get("GITHUB_RUN_ID",""),"runNumber":os.environ.get("GITHUB_RUN_NUMBER",""),
+      "updatedAt":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),
+      "state":code,"stateName":REGIONS.get(code,code),"phase":phase,
+      "objects":int(objects),"records":int(records),"detail":detail}
+ api=f"https://api.github.com/repos/{repo}/contents/build-progress.json"
+ headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json",
+          "X-GitHub-Api-Version":"2022-11-28","User-Agent":"NaviX-live-progress"}
+ try:
+  sha0=None
+  try:
+   req=urllib.request.Request(api+"?ref="+branch,headers=headers)
+   with urllib.request.urlopen(req,timeout=20) as response: sha0=json.load(response).get("sha")
+  except Exception: pass
+  payload={"message":f"Live build status: {code} {phase}",
+           "content":base64.b64encode((json.dumps(doc,ensure_ascii=False,indent=2)+"\\n").encode()).decode(),
+           "branch":branch}
+  if sha0: payload["sha"]=sha0
+  req=urllib.request.Request(api,data=json.dumps(payload).encode(),headers={**headers,"Content-Type":"application/json"},method="PUT")
+  with urllib.request.urlopen(req,timeout=30): pass
+  print(f"LIVE STATUS: {code} | {phase} | objects={objects:,} | records={records:,}",flush=True)
+ except Exception as e: print(f"LIVE STATUS WARNING: {e}",flush=True)
+
 class Builder(osmium.SimpleHandler):
  def __init__(self,targets):
   super().__init__(); self.targets=targets
@@ -52,6 +84,7 @@ class Builder(osmium.SimpleHandler):
    total=sum(self.counts.values())+sum(len(x) for x in self.buffers.values())
    elapsed=max(1,int(time.time()-self.started))
    print(f"PROGRESS: {self.code} | {self.seen:,} OSM objects | {total:,} records | {elapsed}s elapsed",flush=True)
+   publish_status(self.code,"building",self.seen,total,f"{elapsed}s elapsed")
  def add(self,oid,prefix,t,lat,lon):
   if not (-90<=lat<=90 and -180<=lon<=180): return
   name=val(t,"name","name:de","official_name","short_name","brand","operator")
@@ -120,6 +153,7 @@ def main():
   targets={code:(minx,miny,maxx,maxy,prep(polygon),conn)}
   pbf=os.environ.get("OSM_PBF") if len(codes)==1 else None
   print(f"\n========== START {code} ({REGIONS[code]}) ==========",flush=True)
+  publish_status(code,"starting",force=True)
   if not pbf:
    pbf=f"{code}.osm.pbf"
    if not os.path.exists(pbf):
@@ -134,7 +168,9 @@ def main():
       out.write(chunk); downloaded+=len(chunk)
       if time.time()-last>=10:
        pct=(downloaded*100//total) if total else 0
-       print(f"DOWNLOAD: {code} | {downloaded:,}/{total:,} bytes | {pct}%",flush=True); last=time.time()
+       print(f"DOWNLOAD: {code} | {downloaded:,}/{total:,} bytes | {pct}%",flush=True)
+       publish_status(code,"downloading",0,0,f"{downloaded} / {total} bytes ({pct}%)")
+       last=time.time()
      print(f"DOWNLOAD COMPLETE: {code} | {downloaded:,} bytes",flush=True)
   if not os.path.exists(pbf): raise RuntimeError("OSM extract not found: "+pbf)
   builder=Builder(targets)
@@ -142,6 +178,7 @@ def main():
   parse_started=time.time()
   builder.apply_file(pbf,locations=True)
   print(f"PARSING COMPLETE: {code} | objects={builder.seen:,} | parse_seconds={int(time.time()-parse_started)}",flush=True)
+  publish_status(code,"indexing",builder.seen,builder.counts[code],force=True)
   builder.flush(code)
   count=conn.execute("SELECT COUNT(*) FROM search_items").fetchone()[0]
   print(f"Indexing {code}: {count:,} rows",flush=True)
@@ -152,6 +189,7 @@ def main():
   integrity=conn.execute("PRAGMA integrity_check").fetchone()[0]; conn.close()
   if integrity!="ok" or count==0: raise RuntimeError(f"{code}: integrity={integrity}, rows={count}")
   print(f"========== FINISHED {code} | rows={count:,} | sqlite_bytes={path.stat().st_size:,} | integrity={integrity} ==========\n",flush=True)
+  publish_status(code,"finished",builder.seen,count,force=True)
   generated[code]={"regionCode":code,"name":REGIONS[code],"version":VERSION,
    "file":f"regions/{code}.sqlite","compression":"gzip","sha256":sha(path),
    "sizeBytes":path.stat().st_size,"records":count,
@@ -160,5 +198,6 @@ def main():
  with open("regions.generated.json","w",encoding="utf-8") as f:
   json.dump(generated,f,ensure_ascii=False,indent=2); f.write("\n")
  print("Validated: "+", ".join(codes),flush=True)
+ publish_status("DE","all_regions_built",0,sum(x["records"] for x in generated.values()),", ".join(codes),force=True)
 
 if __name__=="__main__": main()

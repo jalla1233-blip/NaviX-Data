@@ -42,6 +42,11 @@ jobs:
           python -m pip install osmium "shapely>=2.0"
       - name: Build selected Bundesland databases
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
           REGIONS: ${{ github.event.inputs.regions || 'ALL' }}
           DATA_VERSION: ${{ github.event.inputs.data_version || '1' }}
         run: python tools/build_state_packages.py
