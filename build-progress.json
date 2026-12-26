@@ -1,11 +1,11 @@
 {
   "runId": "52002116009",
   "runNumber": "11",
-  "updatedAt": "2026-12-26T20:52:07Z",
+  "updatedAt": "2026-12-26T20:52:14Z",
   "state": "DE-BB",
   "stateName": "Brandenburg",
-  "phase": "indexing",
+  "phase": "finished",
   "objects": 31235985,
-  "records": 1140000,
+  "records": 1141246,
   "detail": ""
 }\n
