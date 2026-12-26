@@ -1,1 +1,3 @@
-# Legacy workflow disabled\n\nRegional packages are now built by `.github/workflows/build-state-packages.yml`.\n
+# Legacy workflow disabled
+
+Regional packages are now built by `.github/workflows/build-state-packages.yml`.
