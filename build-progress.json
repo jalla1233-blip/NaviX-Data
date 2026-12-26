@@ -1,11 +1,11 @@
 {
   "runId": "52002116009",
   "runNumber": "11",
-  "updatedAt": "2026-12-26T21:59:17Z",
+  "updatedAt": "2026-12-26T21:59:23Z",
   "state": "DE-SH",
   "stateName": "Schleswig-Holstein",
-  "phase": "indexing",
+  "phase": "finished",
   "objects": 17453117,
-  "records": 948000,
+  "records": 959841,
   "detail": ""
 }\n
