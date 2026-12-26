@@ -1,11 +1,11 @@
 {
   "runId": "52002116009",
   "runNumber": "11",
-  "updatedAt": "2026-12-26T21:14:13Z",
+  "updatedAt": "2026-12-26T21:15:19Z",
   "state": "DE-NI",
   "stateName": "Niedersachsen",
   "phase": "building",
-  "objects": 48750000,
-  "records": 1813518,
-  "detail": "472s elapsed"
+  "objects": 51000000,
+  "records": 2629656,
+  "detail": "538s elapsed"
 }\n
