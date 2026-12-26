@@ -1,11 +1,11 @@
 {
   "runId": "52002116009",
   "runNumber": "11",
-  "updatedAt": "2026-12-26T21:18:18Z",
+  "updatedAt": "2026-12-26T21:19:19Z",
   "state": "DE-NW",
   "stateName": "Nordrhein-Westfalen",
-  "phase": "downloading",
-  "objects": 0,
-  "records": 0,
-  "detail": "805306368 / 920475216 bytes (87%)"
+  "phase": "building",
+  "objects": 6250000,
+  "records": 131132,
+  "detail": "53s elapsed"
 }\n
