@@ -1,11 +1,11 @@
 {
   "runId": "52002116009",
   "runNumber": "11",
-  "updatedAt": "2026-12-26T21:45:52Z",
+  "updatedAt": "2026-12-26T21:45:56Z",
   "state": "DE-SL",
   "stateName": "Saarland",
-  "phase": "indexing",
+  "phase": "finished",
   "objects": 5542669,
-  "records": 420000,
+  "records": 428668,
   "detail": ""
 }\n
