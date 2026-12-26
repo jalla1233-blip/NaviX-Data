@@ -25,7 +25,7 @@ display_name TEXT,category TEXT,lat REAL NOT NULL,lon REAL NOT NULL);"""
 
 def norm(s):
  s=unicodedata.normalize("NFKC",s).casefold()
- return re.sub(r"\\s+"," ","".join(c if c.isalnum() else " " for c in s)).strip()
+ return re.sub(r"\s+"," ","".join(c if c.isalnum() else " " for c in s)).strip()
 def val(tags,*keys):
  for k in keys:
   v=tags.get(k)
