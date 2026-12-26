@@ -1,5 +1,163 @@
-# Legacy workflow disabled
+name: Build complete Germany NaviX search database
 
-The previous all-Germany SQLite artifact exceeded GitHub's 2 GiB release asset limit even after gzip compression. Regional packages are now built by `.github/workflows/build-state-packages.yml`.
+on:
+  push:
+    branches:
+      - regional-updates-prep
+    paths:
+      - "tools/build_germany_search.py"
+      - ".github/workflows/build-germany-search.yml"
+  workflow_dispatch:
+    inputs:
+      data_version:
+        description: "Germany database version"
+        required: true
+        default: "3"
 
-Run that workflow with `regions=DE-BY` for Bavaria or `regions=ALL` for all Bundesländer.
+permissions:
+  contents: write
+
+jobs:
+  build-germany:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Download repository source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl --fail --location --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/jalla1233-blip/NaviX-Data/tarball/regional-updates-prep" \
+            -o /tmp/navix-source.tar.gz
+          tar -xzf /tmp/navix-source.tar.gz --strip-components=1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install osmium
+
+      - name: Build Germany SQLite database
+        env:
+          DATA_VERSION: ${{ github.event.inputs.data_version || '3' }}
+          OSM_PBF: germany-latest.osm.pbf
+          OUT_DB: Germany.sqlite
+        run: python tools/build_germany_search.py
+
+      - name: Compress and split for GitHub release limits
+        run: |
+          mkdir -p dist
+          gzip -1 -n -c Germany.sqlite > Germany.sqlite.gz
+          split -b 1800M -d -a 3 Germany.sqlite.gz dist/Germany.sqlite.gz.part
+          python - <<'PY'
+          import hashlib, json, pathlib
+          parts=[]
+          for p in sorted(pathlib.Path("dist").glob("Germany.sqlite.gz.part*")):
+              h=hashlib.sha256()
+              with p.open("rb") as f:
+                  for b in iter(lambda:f.read(8*1024*1024),b""):
+                      h.update(b)
+              parts.append({
+                  "name":p.name,
+                  "sizeBytes":p.stat().st_size,
+                  "sha256":h.hexdigest()
+              })
+          db_hash=hashlib.sha256()
+          with open("Germany.sqlite","rb") as f:
+              for b in iter(lambda:f.read(8*1024*1024),b""):
+                  db_hash.update(b)
+          meta={
+              "sha256":db_hash.hexdigest(),
+              "uncompressedSizeBytes":pathlib.Path("Germany.sqlite").stat().st_size,
+              "compressedSizeBytes":pathlib.Path("Germany.sqlite.gz").stat().st_size,
+              "parts":parts
+          }
+          with open("germany-package.json","w") as f:
+              json.dump(meta,f,indent=2)
+          print(json.dumps(meta,indent=2))
+          PY
+
+      - name: Publish Germany package parts
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: germany-search-data
+          name: NaviX Complete Germany Search Database
+          body: |
+            Complete Germany-wide NaviX SQLite search database.
+            The gzip stream is split into independently downloadable parts
+            because of GitHub's per-release-asset size limit. NaviX must
+            concatenate the parts in order before GZIP decompression.
+            © OpenStreetMap contributors, ODbL-1.0.
+          files: dist/*.part*
+          fail_on_unmatched_files: true
+          overwrite_files: true
+
+      - name: Publish Germany package metadata in manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python - <<'PY'
+          import base64, datetime, hashlib, json, os, urllib.request
+          repo="jalla1233-blip/NaviX-Data"
+          branch="regional-updates-prep"
+          path="manifest.json"
+          api=f"https://api.github.com/repos/{repo}/contents/{path}?ref={branch}"
+          headers={
+              "Authorization":"Bearer "+os.environ["GH_TOKEN"],
+              "Accept":"application/vnd.github+json",
+              "X-GitHub-Api-Version":"2022-11-28",
+              "User-Agent":"NaviX-Germany-builder"
+          }
+          with urllib.request.urlopen(urllib.request.Request(api,headers=headers)) as r:
+              current=json.load(r)
+          manifest=json.loads(base64.b64decode(current["content"]))
+          with open("germany-package.json",encoding="utf-8") as f:
+              package=json.load(f)
+          old=manifest.setdefault("countries",{}).get("DE",{})
+          version=max(1,int(old.get("version",0))+1)
+          parts=[]
+          for item in package["parts"]:
+              parts.append({
+                  "name":item["name"],
+                  "sizeBytes":item["sizeBytes"],
+                  "sha256":item["sha256"],
+                  "downloadUrl":f"https://github.com/{repo}/releases/download/germany-search-data/{item['name']}"
+              })
+          manifest["countries"]["DE"]={
+              "name":"Deutschland",
+              "version":version,
+              "file":"countries/DE.sqlite.gz",
+              "compression":"gzip-parts",
+              "sha256":package["sha256"],
+              "compressedSizeBytes":package["compressedSizeBytes"],
+              "uncompressedSizeBytes":package["uncompressedSizeBytes"],
+              "parts":parts,
+              "license":"ODbL-1.0",
+              "attribution":"© OpenStreetMap contributors",
+              "regionalOnly":False,
+              "regions":sorted(set(old.get("regions",[])))
+          }
+          manifest["dataVersion"]=int(manifest.get("dataVersion",0))+1
+          manifest["lastUpdated"]=datetime.date.today().isoformat()
+          content=(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n").encode()
+          payload={
+              "message":"Publish complete Germany search database metadata",
+              "content":base64.b64encode(content).decode(),
+              "sha":current["sha"],
+              "branch":branch
+          }
+          req=urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/contents/{path}",
+              data=json.dumps(payload).encode(),
+              headers={**headers,"Content-Type":"application/json"},
+              method="PUT"
+          )
+          with urllib.request.urlopen(req) as r:
+              result=json.load(r)
+          print("Germany manifest published:",result["commit"]["html_url"])
+          PY
