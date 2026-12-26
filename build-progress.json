@@ -1,11 +1,11 @@
 {
   "runId": "52002116009",
   "runNumber": "11",
-  "updatedAt": "2026-12-26T22:00:26Z",
+  "updatedAt": "2026-12-26T22:01:28Z",
   "state": "DE-TH",
   "stateName": "Thueringen",
   "phase": "building",
-  "objects": 6000000,
-  "records": 85498,
-  "detail": "50s elapsed"
+  "objects": 13250000,
+  "records": 201584,
+  "detail": "112s elapsed"
 }\n
