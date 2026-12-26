@@ -1,11 +1,11 @@
 {
   "runId": "52002116009",
   "runNumber": "11",
-  "updatedAt": "2026-12-26T20:52:46Z",
-  "state": "DE-HB",
-  "stateName": "Bremen",
-  "phase": "finished",
-  "objects": 2000923,
-  "records": 150994,
+  "updatedAt": "2026-12-26T20:52:47Z",
+  "state": "DE-HH",
+  "stateName": "Hamburg",
+  "phase": "starting",
+  "objects": 0,
+  "records": 0,
   "detail": ""
 }\n
