@@ -1,0 +1,99 @@
+name: Build regional NaviX search package
+
+on:
+  workflow_dispatch:
+    inputs:
+      region_version:
+        description: "Bayern package version"
+        required: true
+        default: "1"
+
+permissions:
+  contents: write
+
+jobs:
+  build-bavaria:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install geometry library
+        run: python -m pip install shapely
+
+      - name: Download latest complete Germany search database
+        run: |
+          curl -fL --retry 5 --retry-delay 3 \
+            https://github.com/jalla1233-blip/NaviX-Data/releases/download/germany-search-data/Germany.sqlite \
+            -o Germany.sqlite
+
+      - name: Download regional builder
+        run: |
+          curl -fL --retry 5 --retry-delay 3 \
+            https://raw.githubusercontent.com/jalla1233-blip/NaviX-Data/regional-updates-prep/tools/build_regional_package.py \
+            -o build_regional_package.py
+
+      - name: Build and validate Bayern package
+        env:
+          REGION_VERSION: ${{ inputs.region_version }}
+        run: python build_regional_package.py --source Germany.sqlite --output Bayern.sqlite --region DE-BY
+
+      - name: Publish Bayern release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: regional-search-data
+          name: NaviX Regional Search Data
+          body: |
+            Independently versioned regional search packages for NaviX.
+            Bayern is published as its own SQLite package.
+            Search data: © OpenStreetMap contributors, ODbL-1.0.
+            Boundary attribution: GIS-DATA via deutschlandGeoJSON.
+          files: Bayern.sqlite
+          fail_on_unmatched_files: true
+          overwrite_files: true
+
+      - name: Merge Bayern into the shared manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python - <<'PY'
+          import base64, json, os, urllib.request
+          repo = "jalla1233-blip/NaviX-Data"
+          path = "manifest.json"
+          api = f"https://api.github.com/repos/{repo}/contents/{path}"
+          headers = {
+              "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "NaviX-regional-builder"
+          }
+          req = urllib.request.Request(api, headers=headers)
+          with urllib.request.urlopen(req) as response:
+              current = json.load(response)
+          manifest = json.loads(__import__("base64").b64decode(current["content"]))
+          with open("region.generated.json", encoding="utf-8") as stream:
+              region = json.load(stream)
+          manifest.setdefault("regions", {})
+          manifest["regions"][region["regionCode"]] = region
+          manifest["regionalDataVersion"] = max(
+              int(manifest.get("regionalDataVersion", 0)), int(region["version"])
+          )
+          payload = {
+              "message": "Publish Bayern regional search package manifest",
+              "content": base64.b64encode(
+                  (json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n").encode()
+              ).decode(),
+              "sha": current["sha"]
+          }
+          request = urllib.request.Request(
+              api, data=json.dumps(payload).encode(),
+              headers={**headers, "Content-Type": "application/json"},
+              method="PUT"
+          )
+          with urllib.request.urlopen(request) as response:
+              result = json.load(response)
+          print("Regional manifest published:", result["commit"]["html_url"])
+          PY
