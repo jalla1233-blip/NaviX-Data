@@ -1,11 +1,11 @@
 {
   "runId": "52002116009",
   "runNumber": "11",
-  "updatedAt": "2026-12-26T21:01:46Z",
+  "updatedAt": "2026-12-26T21:02:46Z",
   "state": "DE-MV",
   "stateName": "Mecklenburg-Vorpommern",
-  "phase": "starting",
-  "objects": 0,
-  "records": 0,
-  "detail": ""
+  "phase": "building",
+  "objects": 4750000,
+  "records": 53887,
+  "detail": "38s elapsed"
 }\n
