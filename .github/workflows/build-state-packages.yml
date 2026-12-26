@@ -1,0 +1,108 @@
+name: Build regional NaviX search packages
+on:
+  push:
+    paths:
+      - "tools/build_state_packages.py"
+      - ".github/workflows/build-state-packages.yml"
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: "ALL or comma-separated state codes, e.g. DE-BY"
+        required: true
+        default: "ALL"
+      data_version:
+        description: "Base data version"
+        required: true
+        default: "1"
+  schedule:
+    - cron: "30 4 * * 1"
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install osmium "shapely>=2.0"
+      - name: Build selected Bundesland databases
+        env:
+          REGIONS: ${{ github.event.inputs.regions || 'ALL' }}
+          DATA_VERSION: ${{ github.event.inputs.data_version || '1' }}
+        run: python tools/build_state_packages.py
+      - name: Compress and checksum each state package
+        run: |
+          python - <<'PY'
+          import gzip,hashlib,json,pathlib
+          with open("regions.generated.json",encoding="utf-8") as f: regions=json.load(f)
+          for code,meta in regions.items():
+              src=pathlib.Path("packages")/(code+".sqlite")
+              dst=pathlib.Path("packages")/(code+".sqlite.gz")
+              with src.open("rb") as inp,dst.open("wb") as raw:
+                  with gzip.GzipFile(filename="",mode="wb",fileobj=raw,compresslevel=1,mtime=0) as out:
+                      while True:
+                          b=inp.read(8*1024*1024)
+                          if not b: break
+                          out.write(b)
+              h=hashlib.sha256()
+              with dst.open("rb") as f:
+                  for b in iter(lambda:f.read(8*1024*1024),b""): h.update(b)
+              size=dst.stat().st_size
+              print(f"{code}: {size:,} compressed bytes")
+              if size>=2*1024*1024*1024: raise RuntimeError(f"{code} exceeds GitHub's 2 GiB asset limit")
+              meta["compressedSha256"]=h.hexdigest()
+              meta["compressedSizeBytes"]=size
+              meta["downloadUrl"]=f"https://github.com/jalla1233-blip/NaviX-Data/releases/download/regional-search-data/{code}.sqlite.gz"
+          with open("regions.generated.json","w",encoding="utf-8") as f:
+              json.dump(regions,f,ensure_ascii=False,indent=2); f.write("\n")
+          PY
+      - name: Publish regional package assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: regional-search-data
+          name: NaviX Regional Search Data
+          body: |
+            Independently versioned Bundesland SQLite packages.
+            Each asset is gzip-compressed and checksummed in manifest.json.
+            © OpenStreetMap contributors, ODbL-1.0.
+          files: packages/*.sqlite.gz
+          fail_on_unmatched_files: true
+          overwrite_files: true
+      - name: Merge selected regions into manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python - <<'PY'
+          import base64,json,os,urllib.request,datetime
+          repo="jalla1233-blip/NaviX-Data"; path="manifest.json"
+          api=f"https://api.github.com/repos/{repo}/contents/{path}"
+          headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],
+                   "Accept":"application/vnd.github+json",
+                   "X-GitHub-Api-Version":"2022-11-28",
+                   "User-Agent":"NaviX-regional-builder"}
+          with urllib.request.urlopen(urllib.request.Request(api,headers=headers)) as r: current=json.load(r)
+          manifest=json.loads(base64.b64decode(current["content"]))
+          with open("regions.generated.json",encoding="utf-8") as f: built=json.load(f)
+          manifest.setdefault("countries",{}).setdefault("DE",{"name":"Deutschland","license":"ODbL-1.0","attribution":"© OpenStreetMap contributors"})
+          country=manifest["countries"]["DE"]; country["regionalOnly"]=True
+          country["regions"]=sorted(set(country.get("regions",[]))|set(built))
+          manifest.setdefault("regions",{})
+          for code,meta in built.items():
+              old=manifest["regions"].get(code,{})
+              meta["version"]=max(int(meta.get("version",1)),int(old.get("version",0))+1)
+              manifest["regions"][code]=meta
+          manifest["dataVersion"]=int(manifest.get("dataVersion",0))+1
+          manifest["lastUpdated"]=datetime.date.today().isoformat()
+          content=(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n").encode()
+          payload={"message":"Publish independently versioned Bundesland packages",
+                   "content":base64.b64encode(content).decode(),"sha":current["sha"]}
+          req=urllib.request.Request(api,data=json.dumps(payload).encode(),
+             headers={**headers,"Content-Type":"application/json"},method="PUT")
+          with urllib.request.urlopen(req) as r: result=json.load(r)
+          print("Manifest published:",result["commit"]["html_url"])
+          PY
