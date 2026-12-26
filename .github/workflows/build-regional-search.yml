@@ -84,7 +84,7 @@ jobs:
           payload = {
               "message": "Publish Bayern regional search package manifest",
               "content": base64.b64encode(
-                  (json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n").encode()
+                  (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()
               ).decode(),
               "sha": current["sha"]
           }
