@@ -94,8 +94,17 @@ def main():
  req=urllib.request.Request(BOUNDARIES,headers={"User-Agent":"NaviX-Regional-Builder/1.0"})
  with urllib.request.urlopen(req,timeout=90) as r: geo=json.load(r)
  features={f.get("properties",{}).get("id"):f for f in geo.get("features",[])}
+ # Geofabrik publishes a smaller extract for every Bundesland. Parsing only
+ # the selected state's extract avoids scanning the entire Germany PBF.
+ slugs={
+  "DE-BW":"baden-wuerttemberg","DE-BY":"bayern","DE-BE":"berlin",
+  "DE-BB":"brandenburg","DE-HB":"bremen","DE-HH":"hamburg",
+  "DE-HE":"hessen","DE-MV":"mecklenburg-vorpommern","DE-NI":"niedersachsen",
+  "DE-NW":"nordrhein-westfalen","DE-RP":"rheinland-pfalz","DE-SL":"saarland",
+  "DE-SN":"sachsen","DE-ST":"sachsen-anhalt","DE-SH":"schleswig-holstein",
+  "DE-TH":"thueringen"}
  OUT.mkdir(exist_ok=True)
- targets={}
+ generated={}
  for code in codes:
   feature=features.get(code)
   if feature is None: raise RuntimeError("Boundary not found for "+code)
@@ -106,24 +115,31 @@ def main():
   conn.execute("PRAGMA journal_mode=OFF"); conn.execute("PRAGMA synchronous=OFF")
   conn.execute("PRAGMA temp_store=MEMORY"); conn.execute("PRAGMA cache_size=-100000")
   conn.executescript(SCHEMA)
-  targets[code]=(minx,miny,maxx,maxy,prep(polygon),conn)
- if not os.path.exists(PBF):
-  url="https://download.geofabrik.de/europe/germany-latest.osm.pbf"
-  print("Downloading "+url,flush=True); urllib.request.urlretrieve(url,PBF)
- builder=Builder(targets)
- print("Parsing Germany OSM and routing records into selected state databases...",flush=True)
- builder.apply_file(PBF,locations=True)
- for code in codes: builder.flush(code)
- generated={}
- for code in codes:
-  conn=targets[code][5]; count=conn.execute("SELECT COUNT(*) FROM search_items").fetchone()[0]
+  targets={code:(minx,miny,maxx,maxy,prep(polygon),conn)}
+  pbf=os.environ.get("OSM_PBF") if len(codes)==1 else None
+  if not pbf:
+   pbf=f"{code}.osm.pbf"
+   if not os.path.exists(pbf):
+    url=f"https://download.geofabrik.de/europe/germany/{slugs[code]}-latest.osm.pbf"
+    print("Downloading state extract "+url,flush=True)
+    req=urllib.request.Request(url,headers={"User-Agent":"NaviX-Regional-Builder/1.0"})
+    with urllib.request.urlopen(req,timeout=180) as response, open(pbf,"wb") as out:
+     while True:
+      chunk=response.read(8*1024*1024)
+      if not chunk: break
+      out.write(chunk)
+  if not os.path.exists(pbf): raise RuntimeError("OSM extract not found: "+pbf)
+  builder=Builder(targets)
+  print(f"Parsing {code} extract {pbf}...",flush=True)
+  builder.apply_file(pbf,locations=True)
+  builder.flush(code)
+  count=conn.execute("SELECT COUNT(*) FROM search_items").fetchone()[0]
   print(f"Indexing {code}: {count:,} rows",flush=True)
   conn.execute("CREATE INDEX idx_search_items_normalized_name ON search_items(normalized_name)")
   conn.execute("CREATE INDEX idx_search_items_category ON search_items(category)")
   conn.execute("CREATE INDEX idx_search_items_coordinates ON search_items(lat,lon)")
   conn.execute("ANALYZE"); conn.commit()
   integrity=conn.execute("PRAGMA integrity_check").fetchone()[0]; conn.close()
-  path=OUT/(code+".sqlite")
   if integrity!="ok" or count==0: raise RuntimeError(f"{code}: integrity={integrity}, rows={count}")
   generated[code]={"regionCode":code,"name":REGIONS[code],"version":VERSION,
    "file":f"regions/{code}.sqlite","compression":"gzip","sha256":sha(path),
