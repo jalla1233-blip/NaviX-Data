@@ -1,11 +1,11 @@
 {
   "runId": "52002116009",
   "runNumber": "11",
-  "updatedAt": "2026-12-26T21:44:24Z",
+  "updatedAt": "2026-12-26T21:44:28Z",
   "state": "DE-RP",
   "stateName": "Rheinland-Pfalz",
-  "phase": "building",
-  "objects": 30750000,
-  "records": 1791423,
-  "detail": "342s elapsed"
+  "phase": "indexing",
+  "objects": 30911588,
+  "records": 1800000,
+  "detail": ""
 }\n
