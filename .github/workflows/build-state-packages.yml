@@ -21,10 +21,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: regional-updates-prep
-          fetch-depth: 0
+      # Git checkout cannot read this repository's SHA-256 object format
+      # with the runner's SHA-1 Git client. Download a source archive via HTTPS API.
+      - name: Download source archive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl --fail --location --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/jalla1233-blip/NaviX-Data/tarball/regional-updates-prep" \
+            -o /tmp/navix-source.tar.gz
+          tar -xzf /tmp/navix-source.tar.gz --strip-components=1
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
