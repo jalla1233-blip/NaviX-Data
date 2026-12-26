@@ -1,15 +1,28 @@
 {
-  "dataVersion": 1,
-  "lastUpdated": "2026-12-25",
+  "dataVersion": 2,
+  "lastUpdated": "2026-12-26",
   "countries": {
     "DE": {
       "name": "Deutschland",
+      "license": "ODbL-1.0",
+      "attribution": "© OpenStreetMap contributors",
+      "regionalOnly": true,
+      "regions": [
+        "DE-BY"
+      ]
+    }
+  },
+  "regions": {
+    "DE-BY": {
+      "name": "Bayern",
       "version": 1,
-      "file": "countries/Germany.sqlite",
-      "sha256": "e699cfd93c1f515d1fc151f314d27ffe4dde456cd3d227a784390685b6288d50",
-      "downloadUrl": "https://github.com/jalla1233-blip/NaviX-Data/releases/download/germany-search-data/Germany.sqlite",
+      "file": "DE-BY.sqlite.gz",
+      "compression": "gzip",
+      "compressedSha256": "ca77f406bebdaee66b93c6719fe393ed556c6fdd76c411d357c2255a10a010d3",
+      "compressedSizeBytes": 361236517,
+      "downloadUrl": "https://github.com/jalla1233-blip/NaviX-Data/releases/download/regional-search-data/DE-BY.sqlite.gz",
       "license": "ODbL-1.0",
       "attribution": "© OpenStreetMap contributors"
     }
   }
-}\n
+}
