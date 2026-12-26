@@ -1,11 +1,11 @@
 {
   "runId": "52002116009",
   "runNumber": "11",
-  "updatedAt": "2026-12-26T22:02:57Z",
-  "state": "DE-TH",
-  "stateName": "Thueringen",
-  "phase": "finished",
-  "objects": 18118315,
-  "records": 783358,
-  "detail": ""
+  "updatedAt": "2026-12-26T22:02:59Z",
+  "state": "DE",
+  "stateName": "DE",
+  "phase": "all_regions_built",
+  "objects": 0,
+  "records": 29359885,
+  "detail": "DE-BW, DE-BY, DE-BE, DE-BB, DE-HB, DE-HH, DE-HE, DE-MV, DE-NI, DE-NW, DE-RP, DE-SL, DE-SN, DE-ST, DE-SH, DE-TH"
 }\n
