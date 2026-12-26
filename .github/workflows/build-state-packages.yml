@@ -89,6 +89,8 @@ jobs:
           with open("regions.generated.json",encoding="utf-8") as f: built=json.load(f)
           manifest.setdefault("countries",{}).setdefault("DE",{"name":"Deutschland","license":"ODbL-1.0","attribution":"© OpenStreetMap contributors"})
           country=manifest["countries"]["DE"]; country["regionalOnly"]=True
+          for obsolete in ("file","sha256","downloadUrl","compression","compressedSha256","compressedSizeBytes","uncompressedSizeBytes"):
+              country.pop(obsolete,None)
           country["regions"]=sorted(set(country.get("regions",[]))|set(built))
           manifest.setdefault("regions",{})
           for code,meta in built.items():
