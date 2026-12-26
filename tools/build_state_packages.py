@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build independently downloadable Bundesland search databases from OSM."""
-import os, re, json, sqlite3, hashlib, urllib.request, unicodedata
+import os, re, json, sqlite3, hashlib, urllib.request, unicodedata, time
 from pathlib import Path
 import osmium
 from shapely.geometry import Point, shape
@@ -44,12 +44,14 @@ def sha(path):
 class Builder(osmium.SimpleHandler):
  def __init__(self,targets):
   super().__init__(); self.targets=targets
+  self.code=next(iter(targets)); self.started=time.time()
   self.buffers={c:[] for c in targets}; self.counts={c:0 for c in targets}; self.seen=0
  def progress(self):
   self.seen+=1
-  if self.seen%2000000==0:
+  if self.seen%250000==0:
    total=sum(self.counts.values())+sum(len(x) for x in self.buffers.values())
-   print(f"Scanned {self.seen:,} OSM objects; routed {total:,} records",flush=True)
+   elapsed=max(1,int(time.time()-self.started))
+   print(f"PROGRESS: {self.code} | {self.seen:,} OSM objects | {total:,} records | {elapsed}s elapsed",flush=True)
  def add(self,oid,prefix,t,lat,lon):
   if not (-90<=lat<=90 and -180<=lon<=180): return
   name=val(t,"name","name:de","official_name","short_name","brand","operator")
@@ -117,6 +119,7 @@ def main():
   conn.executescript(SCHEMA)
   targets={code:(minx,miny,maxx,maxy,prep(polygon),conn)}
   pbf=os.environ.get("OSM_PBF") if len(codes)==1 else None
+  print(f"\n========== START {code} ({REGIONS[code]}) ==========",flush=True)
   if not pbf:
    pbf=f"{code}.osm.pbf"
    if not os.path.exists(pbf):
@@ -124,14 +127,21 @@ def main():
     print("Downloading state extract "+url,flush=True)
     req=urllib.request.Request(url,headers={"User-Agent":"NaviX-Regional-Builder/1.0"})
     with urllib.request.urlopen(req,timeout=180) as response, open(pbf,"wb") as out:
+     total=int(response.headers.get("Content-Length",0) or 0); downloaded=0; last=0
      while True:
       chunk=response.read(8*1024*1024)
       if not chunk: break
-      out.write(chunk)
+      out.write(chunk); downloaded+=len(chunk)
+      if time.time()-last>=10:
+       pct=(downloaded*100//total) if total else 0
+       print(f"DOWNLOAD: {code} | {downloaded:,}/{total:,} bytes | {pct}%",flush=True); last=time.time()
+     print(f"DOWNLOAD COMPLETE: {code} | {downloaded:,} bytes",flush=True)
   if not os.path.exists(pbf): raise RuntimeError("OSM extract not found: "+pbf)
   builder=Builder(targets)
-  print(f"Parsing {code} extract {pbf}...",flush=True)
+  print(f"PARSING START: {code} | file={pbf} | size={Path(pbf).stat().st_size:,} bytes",flush=True)
+  parse_started=time.time()
   builder.apply_file(pbf,locations=True)
+  print(f"PARSING COMPLETE: {code} | objects={builder.seen:,} | parse_seconds={int(time.time()-parse_started)}",flush=True)
   builder.flush(code)
   count=conn.execute("SELECT COUNT(*) FROM search_items").fetchone()[0]
   print(f"Indexing {code}: {count:,} rows",flush=True)
@@ -141,6 +151,7 @@ def main():
   conn.execute("ANALYZE"); conn.commit()
   integrity=conn.execute("PRAGMA integrity_check").fetchone()[0]; conn.close()
   if integrity!="ok" or count==0: raise RuntimeError(f"{code}: integrity={integrity}, rows={count}")
+  print(f"========== FINISHED {code} | rows={count:,} | sqlite_bytes={path.stat().st_size:,} | integrity={integrity} ==========\n",flush=True)
   generated[code]={"regionCode":code,"name":REGIONS[code],"version":VERSION,
    "file":f"regions/{code}.sqlite","compression":"gzip","sha256":sha(path),
    "sizeBytes":path.stat().st_size,"records":count,
