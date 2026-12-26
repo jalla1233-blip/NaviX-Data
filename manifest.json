@@ -1,12 +1,32 @@
 {
-  "dataVersion": 2,
+  "dataVersion": 3,
   "lastUpdated": "2026-12-26",
   "countries": {
     "DE": {
       "name": "Deutschland",
+      "version": 1,
+      "file": "countries/DE.sqlite.gz",
+      "compression": "gzip-parts",
+      "sha256": "76966dda3fd262eb98e6928f44f40b2305abfe8e2f28c07b0d660e62d913717a",
+      "compressedSizeBytes": 2639714983,
+      "uncompressedSizeBytes": 9144344576,
+      "parts": [
+        {
+          "name": "Germany.sqlite.gz.part000",
+          "sizeBytes": 1887436800,
+          "sha256": "684e0c5549019162ea84fbbef459c5d911b6699d00fdcf8c5fcea273a3048846",
+          "downloadUrl": "https://github.com/jalla1233-blip/NaviX-Data/releases/download/germany-search-data/Germany.sqlite.gz.part000"
+        },
+        {
+          "name": "Germany.sqlite.gz.part001",
+          "sizeBytes": 752278183,
+          "sha256": "b7e0e92232e4d101b34b15dd6046cd8086c333ec77d41650acc2ad5737de94bc",
+          "downloadUrl": "https://github.com/jalla1233-blip/NaviX-Data/releases/download/germany-search-data/Germany.sqlite.gz.part001"
+        }
+      ],
       "license": "ODbL-1.0",
       "attribution": "© OpenStreetMap contributors",
-      "regionalOnly": true,
+      "regionalOnly": false,
       "regions": [
         "DE-BY"
       ]
