@@ -1,19 +1,11 @@
 # NaviX regional search packages
 
-The existing Germany-wide search database remains available as `countries/Germany.sqlite`.
-Regional packages are published independently under the `regions` manifest object.
+The regional builder creates separate SQLite databases for each Bundesland directly from the Germany OpenStreetMap PBF extract. It does not create one oversized Germany-wide SQLite file.
 
-## Bayern (DE-BY)
+Run **Build regional NaviX search packages** manually with `regions=DE-BY` for Bavaria, or `regions=ALL` for all 16 states. Multiple codes can be comma-separated.
 
-- Built from the current Germany-wide SQLite search database.
-- Filtered using the Bundesland polygon (not a rectangular bounding box).
-- Contains the same `search_items` schema plus a `region_metadata` table.
-- Each regional package has its own version, SHA-256 checksum, download URL and record count.
-- A regional update must be downloaded to a temporary file, checksum-verified, checked with SQLite `PRAGMA integrity_check`, and only then atomically activated by the Android app. Keep the previous package until activation succeeds.
+Each state has its own gzip release asset, raw and compressed SHA-256, sizes, record count and independent version in `manifest.json`. The builder routes OSM objects by their representative point into the corresponding Bundesland polygon and checks every SQLite database with `PRAGMA integrity_check`. The workflow blocks any compressed asset at or above GitHub's 2 GiB limit.
 
-The regional workflow is deliberately manual. Run it only after the Germany-wide database build has completed and the new `Germany.sqlite` release asset is available.
+Android integration is still required: the app must read `manifest.regions`, compare installed region versions, download only changed packages, verify the compressed checksum, decompress, verify the raw checksum, validate SQLite, and atomically activate the new database while retaining the previous one until success.
 
-## Data attribution
-
-Search data: © OpenStreetMap contributors, ODbL-1.0.
-Boundary source: GIS-DATA via deutschlandGeoJSON (Unlicense repository).
+Data: © OpenStreetMap contributors, ODbL-1.0.
