@@ -9,13 +9,11 @@ on:
       regions:
         description: "ALL or comma-separated state codes, e.g. DE-BY"
         required: true
-        default: "ALL"
+        default: "DE-BY"
       data_version:
         description: "Base data version"
         required: true
         default: "1"
-  schedule:
-    - cron: "30 4 * * 1"
 permissions:
   contents: write
 jobs:
@@ -23,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -32,7 +31,7 @@ jobs:
           python -m pip install osmium "shapely>=2.0"
       - name: Build selected Bundesland databases
         env:
-          REGIONS: ${{ github.event.inputs.regions || 'ALL' }}
+          REGIONS: ${{ github.event.inputs.regions || 'DE-BY' }}
           DATA_VERSION: ${{ github.event.inputs.data_version || '1' }}
         run: python tools/build_state_packages.py
       - name: Compress and checksum each state package
