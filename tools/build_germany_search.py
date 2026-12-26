@@ -14,6 +14,7 @@ PBF = os.environ.get("OSM_PBF", "germany-latest.osm.pbf")
 OUT = os.environ.get("OUT_DB", "Germany.sqlite")
 DATA_VERSION = int(os.environ.get("DATA_VERSION", "2"))
 BATCH_SIZE = 10000
+PROGRESS_EVERY = 2_000_000
 
 CREATE_SQL = """
 CREATE TABLE search_items (
@@ -25,9 +26,6 @@ CREATE TABLE search_items (
     lat REAL NOT NULL,
     lon REAL NOT NULL
 );
-CREATE INDEX idx_search_items_normalized_name ON search_items(normalized_name);
-CREATE INDEX idx_search_items_category ON search_items(category);
-CREATE INDEX idx_search_items_coordinates ON search_items(lat, lon);
 """
 
 def normalize(value):
@@ -58,6 +56,16 @@ class Builder(osmium.SimpleHandler):
         self.conn = conn
         self.rows = []
         self.count = 0
+        self.seen = 0
+
+    def progress(self):
+        self.seen += 1
+        if self.seen % PROGRESS_EVERY == 0:
+            print(
+                f"Scanned {self.seen:,} OSM objects; "
+                f"queued {self.count + len(self.rows):,} search records...",
+                flush=True
+            )
 
     def add(self, osm_id, prefix, tags, lat, lon):
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
@@ -127,20 +135,26 @@ class Builder(osmium.SimpleHandler):
             self.rows.clear()
 
     def node(self, n):
+        self.progress()
         if n.location.valid():
             self.add(n.id, 0, n.tags, n.location.lat, n.location.lon)
 
     def way(self, w):
-        # Representative point from all valid way nodes.
-        coords = [
-            (nd.lat, nd.lon)
-            for nd in w.nodes
-            if nd.location.valid()
-        ]
-        if not coords:
+        self.progress()
+        # Calculate a representative point without allocating a temporary
+        # list for every way. This keeps peak Python memory much lower.
+        lat_sum = 0.0
+        lon_sum = 0.0
+        coord_count = 0
+        for nd in w.nodes:
+            if nd.location.valid():
+                lat_sum += nd.lat
+                lon_sum += nd.lon
+                coord_count += 1
+        if coord_count == 0:
             return
-        lat = sum(p[0] for p in coords) / len(coords)
-        lon = sum(p[1] for p in coords) / len(coords)
+        lat = lat_sum / coord_count
+        lon = lon_sum / coord_count
         self.add(w.id, 2_000_000_000_000_000, w.tags, lat, lon)
 
 def main():
@@ -163,6 +177,12 @@ def main():
     print("Parsing Germany OSM extract (named objects and address objects)...", flush=True)
     builder.apply_file(PBF, locations=True)
     builder.flush()
+    conn.commit()
+
+    print(f"Creating search indexes for {builder.count:,} records...", flush=True)
+    conn.execute("CREATE INDEX idx_search_items_normalized_name ON search_items(normalized_name)")
+    conn.execute("CREATE INDEX idx_search_items_category ON search_items(category)")
+    conn.execute("CREATE INDEX idx_search_items_coordinates ON search_items(lat, lon)")
     conn.commit()
 
     conn.execute("ANALYZE")
